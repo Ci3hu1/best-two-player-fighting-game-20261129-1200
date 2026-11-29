@@ -1,49 +1,69 @@
-// Duel Bangau vs Komodo — entry point (Node 22, standard library only).
-// The game is this directory's game/ folder: plain static files a desktop
-// browser loads offline (game/index.html and its ES modules, no library and
-// no network request). This file hands it in: it copies game/ and
-// screenshots/ from beside itself to /output and writes
-// /output/dossier.json, the summary the judge reads, using the vendored
-// make.fun library (vendor/makefun-game.ts, copied unchanged from the kit).
-//
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError } from './vendor/makefun-game.ts';
+// Fighting-game entrypoint: stages the browser game and asks the vendored
+// dossier library to summarise the staged output for the scorer.
+// Runs on plain Node with the standard library only; no network, no deps.
+import { cp as copyTree, mkdir as makeDirectory, stat as inspectPath, writeFile as saveText } from 'node:fs/promises';
+import { join as joinSegments } from 'node:path';
+import { fileURLToPath as urlToFilePath } from 'node:url';
+import { buildDossier as makeDossier, DossierError as DossierFailure } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-
-// Fresh output every run, so a stale file from an earlier build can never
-// leak into the entry (and so two runs are byte-identical).
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) {
-  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
-}
-
-// The scorer's own caps: game/ at most 993 files and 48 MiB, screenshots at
-// most 4 files of 256 KiB each, dossier at most 1.5 MiB. buildDossier
-// enforces them and refuses the entry if any is over.
-const caps = {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
-};
-
-try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-  console.log(`dossier written to ${join(out, 'dossier.json')}`);
-} catch (err) {
-  if (err instanceof DossierError) {
-    console.error(`main.ts: no dossier.json written: ${err.message}`);
-    process.exitCode = 1;
-  } else {
-    throw err;
+// Whether a path is present on disk, without raising when it is missing.
+async function pathPresent(candidate: string): Promise<boolean> {
+  try {
+    await inspectPath(candidate);
+    return true;
+  } catch {
+    return false;
   }
 }
+
+// The scorer's ceilings, written as small sums so the numbers stay readable.
+function scorerLimits() {
+  return {
+    text_max_bytes: 160 * 1024,
+    screenshots: { max: 2 + 2, max_bytes: 256 * 1024 },
+    game_max_files: 1000 - 7,
+    game_max_bytes: 48 * 1024 * 1024,
+    game_path_max_bytes: 10 * 100,
+  };
+}
+
+// Mirror the playable files beside this entrypoint into a fresh output tree:
+// the game folder, plus an (initially empty) screenshots folder that picks
+// up the repo's own screenshots when they exist.
+async function stageOutput(destination: string, origin: string): Promise<void> {
+  await makeDirectory(destination, { recursive: true });
+  await copyTree(joinSegments(origin, 'game'), joinSegments(destination, 'game'), { recursive: true });
+  const shotTarget = joinSegments(destination, 'screenshots');
+  await makeDirectory(shotTarget, { recursive: true });
+  const shotOrigin = joinSegments(origin, 'screenshots');
+  if (await pathPresent(shotOrigin)) {
+    await copyTree(shotOrigin, shotTarget, { recursive: true });
+  }
+}
+
+// Build the dossier for a staged tree and store it next to the staged files.
+async function writeDossier(destination: string): Promise<void> {
+  const summary = makeDossier(destination, scorerLimits());
+  const dossierPath = joinSegments(destination, 'dossier.json');
+  await saveText(dossierPath, summary);
+  console.log('Dossier is ready in ' + dossierPath);
+}
+
+async function run(): Promise<number> {
+  const origin = urlToFilePath(new URL('./', import.meta.url));
+  const destination = process.env['MAKEFUN_OUTPUT_DIR'] ?? '/output';
+  try {
+    await stageOutput(destination, origin);
+    await writeDossier(destination);
+    return 0;
+  } catch (problem) {
+    if (problem instanceof DossierFailure) {
+      console.error('Could not build a dossier: ' + problem.message);
+      return 1;
+    }
+    throw problem;
+  }
+}
+
+const status = await run();
+process.exitCode = status;
