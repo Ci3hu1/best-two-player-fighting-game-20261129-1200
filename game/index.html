@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Duel Bangau vs Komodo — Fighting Game 2 Pemain</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #140b1e; color: #f5ead0;
+    font-family: system-ui, -apple-system, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+  h1 { margin: 14px 0 4px; font-size: 26px; color: #ffd682; letter-spacing: 1px; }
+  p.sub { margin: 0 0 10px; font-size: 14px; color: #cbbfa8; }
+  #game { width: min(1280px, 96vw); height: auto; aspect-ratio: 1280 / 720;
+    background: #241536; border: 3px solid #6b4a3a; border-radius: 6px;
+    image-rendering: auto; }
+  .controls { display: flex; gap: 32px; margin: 12px 0 20px; font-size: 14px; flex-wrap: wrap; justify-content: center; }
+  .controls b { color: #ffd682; }
+  .controls div { line-height: 1.7; }
+</style>
+</head>
+<body>
+<h1>DUEL BANGAU vs KOMODO</h1>
+<p class="sub">Fighting game 2 pemain di satu keyboard — best of 3, 60 detik per ronde.</p>
+<canvas id="game" width="1280" height="720"></canvas>
+<div class="controls">
+  <div><b>P1 — BANGAU</b><br>A/D gerak · W lompat · S block<br>F jab · G tendang · H special (Sayap Senja)</div>
+  <div><b>P2 — KOMODO</b><br>←/→ gerak · ↑ lompat · ↓ block<br>, jab · . tendang · / special (Ekor Badai)</div>
+  <div><b>Lainnya</b><br>1 Versus 2P · 2 Lawan CPU<br>M suara · R main lagi · Esc menu</div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
